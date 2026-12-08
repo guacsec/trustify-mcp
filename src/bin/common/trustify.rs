@@ -67,7 +67,7 @@ impl Trustify {
         .await
         .unwrap();
 
-        OpenIdTokenProvider::new(client, chrono::Duration::seconds(240), None)
+        OpenIdTokenProvider::new(client, time::Duration::seconds(240), None)
     }
 
     async fn get_bearer(&self) -> String {
@@ -93,7 +93,7 @@ impl Trustify {
         Parameters(params): Parameters<SbomListRequest>,
     ) -> Result<CallToolResult, ErrorData> {
         let url = format!(
-            "{}/api/v2/sbom?q={}&limit={}",
+            "{}/api/v3/sbom?q={}&limit={}",
             self.api_base_url, params.query, params.limit
         );
         self.get(url).await
@@ -104,7 +104,7 @@ impl Trustify {
         &self,
         Parameters(params): Parameters<SbomUriRequest>,
     ) -> Result<CallToolResult, ErrorData> {
-        let url = format!("{}/api/v2/sbom/{}", self.api_base_url, params.sbom_uri);
+        let url = format!("{}/api/v3/sbom/{}", self.api_base_url, params.sbom_uri);
         self.get(url).await
     }
 
@@ -115,7 +115,7 @@ impl Trustify {
         Parameters(sbom_list_packages_params): Parameters<SbomListPackagesRequest>,
     ) -> Result<CallToolResult, ErrorData> {
         let url = format!(
-            "{}/api/v2/sbom/{}/packages?q={}&limit={}",
+            "{}/api/v3/sbom/{}/packages?q={}&limit={}",
             self.api_base_url,
             sbom_uri_param.sbom_uri,
             sbom_list_packages_params.query,
@@ -132,7 +132,7 @@ impl Trustify {
         Parameters(param): Parameters<SbomUriRequest>,
     ) -> Result<CallToolResult, ErrorData> {
         let url = format!(
-            "{}/api/v2/sbom/{}/advisory",
+            "{}/api/v3/sbom/{}/advisory",
             self.api_base_url, param.sbom_uri
         );
         self.get(url).await
@@ -146,7 +146,7 @@ impl Trustify {
         Parameters(param): Parameters<PurlVulnerabilitiesRequest>,
     ) -> Result<CallToolResult, ErrorData> {
         let url = format!(
-            "{}/api/v2/purl/{}",
+            "{}/api/v3/purl/{}",
             self.api_base_url, param.package_uri_or_purl
         );
         self.get(url).await
@@ -160,7 +160,7 @@ impl Trustify {
         Parameters(params): Parameters<VulnerabilitiesListRequest>,
     ) -> Result<CallToolResult, ErrorData> {
         let url = format!(
-            "{}/api/v2/vulnerability?limit={}&offset=0&q={}%26published>{}%26published<{}&sort={}:{}",
+            "{}/api/v3/vulnerability?limit={}&offset=0&q={}%26published>{}%26published<{}&sort={}:{}",
             self.api_base_url,
             params.limit,
             params.query,
@@ -184,7 +184,7 @@ impl Trustify {
 
         let response = self
             .post_raw(
-                format!("{}/api/v2/vulnerability/analyze", self.api_base_url),
+                format!("{}/api/v3/vulnerability/analyze", self.api_base_url),
                 &purl_data,
             )
             .await?;
@@ -242,7 +242,7 @@ impl Trustify {
         Parameters(param): Parameters<VulnerabilityDetailsRequest>,
     ) -> Result<CallToolResult, ErrorData> {
         self.get(format!(
-            "{}/api/v2/vulnerability/{}",
+            "{}/api/v3/vulnerability/{}",
             self.api_base_url, param.cve_id
         ))
         .await
@@ -256,7 +256,7 @@ impl Trustify {
         Parameters(params): Parameters<AdvisoryListRequest>,
     ) -> Result<CallToolResult, ErrorData> {
         let url = format!(
-            "{}/api/v2/advisory?limit={}&offset=0&q={}&sort={}",
+            "{}/api/v3/advisory?limit={}&offset=0&q={}&sort={}",
             self.api_base_url, params.limit, params.query, params.sort
         );
         self.get(url).await
@@ -268,7 +268,7 @@ impl Trustify {
         Parameters(params): Parameters<AdvisoryUriRequest>,
     ) -> Result<CallToolResult, ErrorData> {
         let url = format!(
-            "{}/api/v2/advisory/{}",
+            "{}/api/v3/advisory/{}",
             self.api_base_url, params.advisory_uri
         );
         self.get(url).await
