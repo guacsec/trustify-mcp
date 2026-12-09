@@ -306,24 +306,34 @@ impl Trustify {
             }
         };
 
-        // Slim the response by removing verbose fields
+        // Slim the response by removing verbose fields.
+        // API v3 structure: { "purl": { "details": [ { vuln fields..., "purl_statuses": [ { "advisory": {...}, "scores": [...] } ] } ] } }
         if let Value::Object(purls) = &mut response_json {
-            for (_purl, vulns) in purls.iter_mut() {
-                if let Value::Array(arr) = vulns {
-                    for vuln in arr.iter_mut() {
+            for (_purl, purl_data) in purls.iter_mut() {
+                if let Some(Value::Array(details)) = purl_data.get_mut("details") {
+                    for vuln in details.iter_mut() {
                         if let Value::Object(v) = vuln {
                             v.remove("description");
                             v.remove("reserved");
                             v.remove("modified");
-                            if let Some(Value::Array(advisories)) = v.get_mut("advisories") {
-                                for advisory in advisories.iter_mut() {
-                                    if let Value::Object(a) = advisory {
-                                        a.remove("document_id");
-                                        a.remove("issuer");
-                                        a.remove("published");
-                                        a.remove("modified");
-                                        a.remove("title");
-                                        a.remove("scores");
+                            if let Some(Value::Array(statuses)) = v.get_mut("purl_statuses") {
+                                for status in statuses.iter_mut() {
+                                    if let Value::Object(s) = status {
+                                        if let Some(Value::Object(adv)) = s.get_mut("advisory") {
+                                            adv.remove("document_id");
+                                            adv.remove("issuer");
+                                            adv.remove("published");
+                                            adv.remove("modified");
+                                            adv.remove("title");
+                                        }
+                                        s.remove("scores");
+                                        if let Some(Value::Object(nested_vuln)) =
+                                            s.get_mut("vulnerability")
+                                        {
+                                            nested_vuln.remove("description");
+                                            nested_vuln.remove("reserved");
+                                            nested_vuln.remove("modified");
+                                        }
                                     }
                                 }
                             }
