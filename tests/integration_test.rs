@@ -5,7 +5,24 @@ use std::thread::sleep;
 use std::time::Duration;
 use std::{env, process::Command};
 use test_log::test;
-use trustify_test_context::subset::ContainsSubset;
+
+trait ContainsSubset {
+    fn contains_subset(&self, value: Value) -> bool;
+}
+
+impl ContainsSubset for Value {
+    fn contains_subset(&self, subset: Value) -> bool {
+        match (self, &subset) {
+            (Value::Object(src), Value::Object(tgt)) => tgt
+                .iter()
+                .all(|(k, v)| src.get(k).is_some_and(|x| x.contains_subset(v.clone()))),
+            (Value::Array(src), Value::Array(subset)) => subset
+                .iter()
+                .all(|v| src.iter().any(|x| x.contains_subset(v.clone()))),
+            _ => subset == *self,
+        }
+    }
+}
 
 const DEFAULT_READINESS_MAX_ATTEMPTS: u32 = 10;
 const DEFAULT_READINESS_INTERVAL_MS: u64 = 200;
