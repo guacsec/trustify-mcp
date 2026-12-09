@@ -18,10 +18,16 @@ pub struct SbomUriRequest {
 pub struct SbomListPackagesRequest {
     #[schemars(description = "Sbom URI")]
     pub(crate) sbom_uri: String,
+    #[serde(default)]
     #[schemars(description = "Search query for packages within the SBOM")]
     pub(crate) query: String,
-    #[schemars(description = "Maximum number of packages to return")]
+    #[serde(default = "default_package_limit")]
+    #[schemars(description = "Maximum number of packages to return, default 100")]
     pub(crate) limit: usize,
+}
+
+fn default_package_limit() -> usize {
+    100
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]

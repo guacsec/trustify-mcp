@@ -201,7 +201,9 @@ impl Trustify {
     ) -> Result<CallToolResult, ErrorData> {
         let url = format!(
             "{}/api/v3/sbom?q={}&limit={}",
-            self.api_base_url, params.query, params.limit
+            self.api_base_url,
+            urlencoding::encode(&params.query),
+            params.limit
         );
         self.get(url).await
     }
@@ -228,7 +230,7 @@ impl Trustify {
             "{}/api/v3/sbom/{}/packages?q={}&limit={}",
             self.api_base_url,
             urlencoding::encode(&params.sbom_uri),
-            params.query,
+            urlencoding::encode(&params.query),
             params.limit
         );
         self.get(url).await
