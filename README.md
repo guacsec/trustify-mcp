@@ -56,13 +56,16 @@ An [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server for i
 | `OPENID_CLIENT_SECRET` | Yes | OIDC client secret |
 | `AUTH_DISABLED` | No | Set to `true` to disable authentication on the MCP server's HTTP/SSE endpoints (does not affect outbound API authentication) |
 
-### Building
+### Stdio
+
+The MCP Clients, e.g. [MCP Inspector](https://github.com/modelcontextprotocol/inspector) and Claude Desktop, usually requires the path to the binary of the MCP Server so it's a matter of building the Trustify MCP Server with the stdio transportation in order to consume it from MCP Clients.  
+To build it, run the command:
 
 ```shell
 cargo build --release --bin stdio
 ```
 
-The binary will be available at `target/release/stdio`.
+and the built binary for the Trustify MCP Server will be available at the path `target/release/stdio`.
 
 ### Claude Code
 
