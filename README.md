@@ -1,6 +1,6 @@
 # Trustify MCP Server
 
-An [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server for interacting with a [Trustify](https://github.com/trustification/trustify) instance. Built with the [official MCP Rust SDK](https://github.com/modelcontextprotocol/rust-sdk), it supports Stdio, SSE, and Streamable HTTP transports.
+An [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server for interacting with a [Trustify](https://github.com/trustification/trustify) instance. Built with the [official MCP Rust SDK](https://github.com/modelcontextprotocol/rust-sdk), it supports Stdio and Streamable HTTP transports.
 
 ## Available Tools
 
@@ -15,7 +15,7 @@ An [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server for i
 | `trustify_vulnerabilities_list` | Search vulnerabilities by severity, publication date, and sort order |
 | `trustify_vulnerabilities_for_multiple_purls` | Get vulnerabilities affecting multiple packages in a single request |
 | `trustify_vulnerability_details` | Get detailed information about a specific vulnerability by CVE ID |
-| `trustify_advisories_list` | Search advisories by severity, publication date, and sort order |
+| `trustify_advisories_list` | Search advisories by title, severity, modification date, and sort order |
 | `trustify_advisory_details` | Get the details of a specific advisory by its URI |
 | `url_encode` | URL-encode a string (useful for encoding PURLs before passing them to other tools) |
 
@@ -37,7 +37,7 @@ An [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server for i
 
 - "What packages are in the SBOM `urn:uuid:...` and which of them have known vulnerabilities?"
 - "Check these packages for vulnerabilities: `pkg:maven/org.jenkins-ci.main/jenkins-core@2.145`, `pkg:pypi/tensorflow-gpu@2.6.5`"
-- "List all advisories with high or critical severity and show which of my SBOMs are affected"
+- "List all advisories with high or critical average severity and show which of my SBOMs are affected"
 
 ### Composing multi-step queries
 
@@ -48,7 +48,7 @@ An [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server for i
 
 ### Environment Variables
 
-To run the MCP server, both stdio and SSE, some env variables must be provided in order to interact with a Trustify instance:
+To run the MCP server, both stdio and streamable HTTP, some env variables must be provided in order to interact with a Trustify instance:
 
 | Variable | Required | Description |
 |---|---|---|
@@ -111,15 +111,6 @@ Add to your Claude Desktop configuration (`claude_desktop_config.json`):
   }
 }
 ```
-
-### SSE
-
-To run the MCP Server with the SSE transportation using `cargo run`, execute
-
-```shell
-API_URL=<API URL> OPENID_ISSUER_URL=<OpenID Issuer URL> OPENID_CLIENT_ID=<OpenID Client ID> OPENID_CLIENT_SECRET=<OpenID Client secret> cargo run --release --bin sse
-```
-and it will be available at the URL http://localhost:8081/sse
 
 ### Streamable HTTP
 
