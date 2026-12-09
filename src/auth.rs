@@ -71,8 +71,7 @@ async fn authenticate(
     // IdToken<Empty> is used as a generic JWT wrapper — decode_token only
     // validates the signature via JWKS, so OAuth access tokens (which are
     // JWTs in Keycloak) are accepted alongside ID tokens.
-    let mut token: openid::IdToken<openid::Empty> =
-        openid::Jws::new_encoded(bearer);
+    let mut token: openid::IdToken<openid::Empty> = openid::Jws::new_encoded(bearer);
     match client.decode_token(&mut token) {
         Ok(_) => Ok(next.run(request).await),
         Err(_) => Err(StatusCode::UNAUTHORIZED),
