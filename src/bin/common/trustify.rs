@@ -13,12 +13,21 @@ use rmcp::{
     },
     tool, tool_handler, tool_router,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{collections::HashMap, env};
 use tokio::sync::OnceCell;
+use tracing::{info, warn};
 use trustify_auth::client::OpenIdTokenProvider;
 use trustify_module_fundamental::vulnerability::model::VulnerabilityDetails;
+
+const MIN_TRUSTIFY_VERSION: &str = "0.7.3";
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TrustifyInfo {
+    version: String,
+}
 
 #[derive(Clone)]
 pub struct Trustify {
@@ -47,14 +56,61 @@ impl Trustify {
             .build()
             .expect("Failed to create HTTP client");
 
-        Self {
+        let trustify = Self {
             http_client,
             api_base_url,
             openid_issuer_url,
             token_provider: OnceCell::default(),
             open_client_id,
             open_client_secret,
+        };
+
+        trustify.check_api_version();
+        trustify
+    }
+
+    fn check_api_version(&self) {
+        let url = format!("{}/.well-known/trustify", self.api_base_url);
+        match self.http_client.get(&url).send() {
+            Ok(response) if response.status().is_success() => {
+                match response.json::<TrustifyInfo>() {
+                    Ok(info) => {
+                        let version = info.version.trim_start_matches('v');
+                        if Self::version_lt(version, MIN_TRUSTIFY_VERSION) {
+                            panic!(
+                                "Trustify instance version {} is below the minimum required {}. \
+                                 This MCP server uses /api/v3/ endpoints which require Trustify >= {}.",
+                                version, MIN_TRUSTIFY_VERSION, MIN_TRUSTIFY_VERSION
+                            );
+                        }
+                        info!("Connected to Trustify instance version {}", version);
+                    }
+                    Err(e) => {
+                        warn!("Could not parse Trustify version info: {e}. Proceeding without version check.");
+                    }
+                }
+            }
+            Ok(response) => {
+                warn!(
+                    "Trustify well-known endpoint returned status {}. Proceeding without version check.",
+                    response.status()
+                );
+            }
+            Err(e) => {
+                warn!("Could not reach Trustify at {url}: {e}. Proceeding without version check.");
+            }
         }
+    }
+
+    fn version_lt(version: &str, minimum: &str) -> bool {
+        let parse = |s: &str| -> (u32, u32, u32) {
+            let mut parts = s.splitn(3, '.');
+            let major = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+            let minor = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+            let patch = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+            (major, minor, patch)
+        };
+        parse(version) < parse(minimum)
     }
 
     async fn get_token_provider(&self) -> OpenIdTokenProvider {
