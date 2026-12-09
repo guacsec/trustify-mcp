@@ -15,7 +15,7 @@ use rmcp::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{collections::HashMap, env, str::FromStr};
+use std::{collections::HashMap, env};
 use tokio::sync::OnceCell;
 use tracing::{info, warn};
 use trustify_auth::client::OpenIdTokenProvider;
@@ -33,7 +33,6 @@ struct TrustifyInfo {
 pub struct Trustify {
     http_client: Client,
     api_base_url: String,
-    auth_disabled: bool,
     openid_issuer_url: String,
     token_provider: OnceCell<OpenIdTokenProvider>,
     open_client_id: String,
@@ -44,24 +43,14 @@ pub struct Trustify {
 impl Trustify {
     pub fn new() -> Self {
         let api_base_url = env::var("API_URL").expect("Missing the API_URL environment variable.");
-        let auth_disabled = env::var("AUTH_DISABLED")
-            .map(|v| bool::from_str(&v).unwrap_or(false))
-            .unwrap_or(false);
+        let openid_issuer_url = env::var("OPENID_ISSUER_URL")
+            .expect("Missing the OPENID_ISSUER_URL environment variable.");
+        let open_client_id = env::var("OPENID_CLIENT_ID")
+            .expect("Missing the OPENID_CLIENT_ID environment variable.");
+        let open_client_secret = env::var("OPENID_CLIENT_SECRET")
+            .expect("Missing the OPENID_CLIENT_SECRET environment variable.");
 
-        let (openid_issuer_url, open_client_id, open_client_secret) = if auth_disabled {
-            info!("Authentication disabled via AUTH_DISABLED=true");
-            (String::new(), String::new(), String::new())
-        } else {
-            (
-                env::var("OPENID_ISSUER_URL")
-                    .expect("Missing the OPENID_ISSUER_URL environment variable."),
-                env::var("OPENID_CLIENT_ID")
-                    .expect("Missing the OPENID_CLIENT_ID environment variable."),
-                env::var("OPENID_CLIENT_SECRET")
-                    .expect("Missing the OPENID_CLIENT_SECRET environment variable."),
-            )
-        };
-
+        // Initialize HTTP client
         let http_client = Client::builder()
             .user_agent("trustify-tools-server")
             .build()
@@ -70,7 +59,6 @@ impl Trustify {
         let trustify = Self {
             http_client,
             api_base_url,
-            auth_disabled,
             openid_issuer_url,
             token_provider: OnceCell::default(),
             open_client_id,
@@ -396,13 +384,8 @@ impl Trustify {
     }
 
     async fn call_raw(&self, request_builder: RequestBuilder) -> Result<Response, ErrorData> {
-        let request_builder = if self.auth_disabled {
-            request_builder
-        } else {
-            request_builder.bearer_auth(self.get_bearer().await)
-        };
-
-        let response = match request_builder.send() {
+        // Send the request
+        let response = match request_builder.bearer_auth(self.get_bearer().await).send() {
             Ok(response) => response,
             Err(error) => {
                 return Err(ErrorData::internal_error(
