@@ -86,7 +86,9 @@ impl Trustify {
                         info!("Connected to Trustify instance version {}", version);
                     }
                     Err(e) => {
-                        warn!("Could not parse Trustify version info: {e}. Proceeding without version check.");
+                        warn!(
+                            "Could not parse Trustify version info: {e}. Proceeding without version check."
+                        );
                     }
                 }
             }
