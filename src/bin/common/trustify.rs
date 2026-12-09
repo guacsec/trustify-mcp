@@ -211,22 +211,25 @@ impl Trustify {
         &self,
         Parameters(params): Parameters<SbomUriRequest>,
     ) -> Result<CallToolResult, ErrorData> {
-        let url = format!("{}/api/v3/sbom/{}", self.api_base_url, params.sbom_uri);
+        let url = format!(
+            "{}/api/v3/sbom/{}",
+            self.api_base_url,
+            urlencoding::encode(&params.sbom_uri)
+        );
         self.get(url).await
     }
 
     #[tool(description = "Get a list of packages contained in an sboms from a trustify instance")]
     async fn trustify_sbom_list_packages(
         &self,
-        Parameters(sbom_uri_param): Parameters<SbomUriRequest>,
-        Parameters(sbom_list_packages_params): Parameters<SbomListPackagesRequest>,
+        Parameters(params): Parameters<SbomListPackagesRequest>,
     ) -> Result<CallToolResult, ErrorData> {
         let url = format!(
             "{}/api/v3/sbom/{}/packages?q={}&limit={}",
             self.api_base_url,
-            sbom_uri_param.sbom_uri,
-            sbom_list_packages_params.query,
-            sbom_list_packages_params.limit
+            urlencoding::encode(&params.sbom_uri),
+            params.query,
+            params.limit
         );
         self.get(url).await
     }
@@ -240,7 +243,8 @@ impl Trustify {
     ) -> Result<CallToolResult, ErrorData> {
         let url = format!(
             "{}/api/v3/sbom/{}/advisory",
-            self.api_base_url, param.sbom_uri
+            self.api_base_url,
+            urlencoding::encode(&param.sbom_uri)
         );
         self.get(url).await
     }
@@ -381,7 +385,8 @@ impl Trustify {
     ) -> Result<CallToolResult, ErrorData> {
         let url = format!(
             "{}/api/v3/advisory/{}",
-            self.api_base_url, params.advisory_uri
+            self.api_base_url,
+            urlencoding::encode(&params.advisory_uri)
         );
         self.get(url).await
     }
