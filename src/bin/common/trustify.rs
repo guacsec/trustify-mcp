@@ -15,11 +15,9 @@ use rmcp::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{collections::HashMap, env};
-use tokio::sync::OnceCell;
+use std::{collections::HashMap, env, ops::Deref, sync::Arc};
+use tokio::sync::{OnceCell, RwLock};
 use tracing::{info, warn};
-use trustify_auth::client::OpenIdTokenProvider;
-use trustify_module_fundamental::vulnerability::model::VulnerabilityDetails;
 
 const MIN_TRUSTIFY_VERSION: &str = "0.7.3";
 
@@ -30,11 +28,71 @@ struct TrustifyInfo {
 }
 
 #[derive(Clone)]
+struct TokenProvider {
+    client: Arc<openid::Client>,
+    current_token: Arc<RwLock<Option<openid::TemporalBearerGuard>>>,
+}
+
+impl TokenProvider {
+    async fn create(issuer_url: &str, client_id: &str, client_secret: &str) -> Self {
+        let client = openid::Client::discover(
+            client_id.to_string(),
+            Some(client_secret.to_string()),
+            None,
+            issuer_url.parse().unwrap(),
+        )
+        .await
+        .unwrap();
+
+        Self {
+            client: Arc::new(client),
+            current_token: Arc::new(RwLock::new(None)),
+        }
+    }
+
+    fn is_token_valid(token: &openid::TemporalBearerGuard) -> bool {
+        match token.expires_at() {
+            Some(expires_at) => {
+                let margin = chrono::Duration::seconds(30);
+                chrono::Utc::now() + margin < expires_at
+            }
+            None => !token.expired(),
+        }
+    }
+
+    async fn get_access_token(&self) -> String {
+        if let Some(token) = self.current_token.read().await.deref() {
+            if Self::is_token_valid(token) {
+                return token.as_ref().access_token.clone();
+            }
+        }
+
+        let mut lock = self.current_token.write().await;
+        if let Some(token) = lock.deref() {
+            if Self::is_token_valid(token) {
+                return token.as_ref().access_token.clone();
+            }
+        }
+
+        let new_token: openid::TemporalBearerGuard = self
+            .client
+            .request_token_using_client_credentials(None)
+            .await
+            .unwrap()
+            .into();
+
+        let access_token = new_token.as_ref().access_token.clone();
+        lock.replace(new_token);
+        access_token
+    }
+}
+
+#[derive(Clone)]
 pub struct Trustify {
     http_client: Client,
     api_base_url: String,
     openid_issuer_url: String,
-    token_provider: OnceCell<OpenIdTokenProvider>,
+    token_provider: OnceCell<TokenProvider>,
     open_client_id: String,
     open_client_secret: String,
 }
@@ -115,27 +173,18 @@ impl Trustify {
         parse(version) < parse(minimum)
     }
 
-    async fn get_token_provider(&self) -> OpenIdTokenProvider {
-        let client = openid::Client::discover(
-            self.open_client_id.clone(),
-            Some(self.open_client_secret.clone()),
-            None,
-            self.openid_issuer_url.parse().unwrap(),
-        )
-        .await
-        .unwrap();
-
-        OpenIdTokenProvider::new(client, time::Duration::seconds(240), None)
-    }
-
     async fn get_bearer(&self) -> String {
         self.token_provider
-            .get_or_init(|| self.get_token_provider())
+            .get_or_init(|| {
+                TokenProvider::create(
+                    &self.openid_issuer_url,
+                    &self.open_client_id,
+                    &self.open_client_secret,
+                )
+            })
             .await
-            .provide_token()
+            .get_access_token()
             .await
-            .unwrap()
-            .access_token
     }
 
     #[tool(description = "Call the info endpoint for a trustify instance")]
@@ -152,7 +201,9 @@ impl Trustify {
     ) -> Result<CallToolResult, ErrorData> {
         let url = format!(
             "{}/api/v3/sbom?q={}&limit={}",
-            self.api_base_url, params.query, params.limit
+            self.api_base_url,
+            urlencoding::encode(&params.query),
+            params.limit
         );
         self.get(url).await
     }
@@ -162,22 +213,25 @@ impl Trustify {
         &self,
         Parameters(params): Parameters<SbomUriRequest>,
     ) -> Result<CallToolResult, ErrorData> {
-        let url = format!("{}/api/v3/sbom/{}", self.api_base_url, params.sbom_uri);
+        let url = format!(
+            "{}/api/v3/sbom/{}",
+            self.api_base_url,
+            urlencoding::encode(&params.sbom_uri)
+        );
         self.get(url).await
     }
 
     #[tool(description = "Get a list of packages contained in an sboms from a trustify instance")]
     async fn trustify_sbom_list_packages(
         &self,
-        Parameters(sbom_uri_param): Parameters<SbomUriRequest>,
-        Parameters(sbom_list_packages_params): Parameters<SbomListPackagesRequest>,
+        Parameters(params): Parameters<SbomListPackagesRequest>,
     ) -> Result<CallToolResult, ErrorData> {
         let url = format!(
             "{}/api/v3/sbom/{}/packages?q={}&limit={}",
             self.api_base_url,
-            sbom_uri_param.sbom_uri,
-            sbom_list_packages_params.query,
-            sbom_list_packages_params.limit
+            urlencoding::encode(&params.sbom_uri),
+            urlencoding::encode(&params.query),
+            params.limit
         );
         self.get(url).await
     }
@@ -191,7 +245,8 @@ impl Trustify {
     ) -> Result<CallToolResult, ErrorData> {
         let url = format!(
             "{}/api/v3/sbom/{}/advisory",
-            self.api_base_url, param.sbom_uri
+            self.api_base_url,
+            urlencoding::encode(&param.sbom_uri)
         );
         self.get(url).await
     }
@@ -247,51 +302,56 @@ impl Trustify {
             )
             .await?;
 
-        // Parse the response
-        let mut vulnerability_details: HashMap<String, Vec<VulnerabilityDetails>> =
-            match response.json() {
-                Ok(response_json) => response_json,
-                Err(error) => {
-                    return Err(ErrorData::internal_error(
-                        format!("Trustify API returned error: {:?}", error),
-                        None,
-                    ));
-                }
-            };
+        let mut response_json: Value = match response.json() {
+            Ok(json) => json,
+            Err(error) => {
+                return Err(ErrorData::internal_error(
+                    format!("Trustify API returned error: {:?}", error),
+                    None,
+                ));
+            }
+        };
 
-        // Response "slimming" by removing some data
-        for (_purl, vulnerabilities) in vulnerability_details.iter_mut() {
-            vulnerabilities.iter_mut().for_each(|vulnerability| {
-                vulnerability.head.description = None;
-                vulnerability.head.reserved = None;
-                vulnerability.head.modified = None;
-                vulnerability.advisories.iter_mut().for_each(|advisory| {
-                    advisory.head.head.document_id = "".to_string();
-                    advisory.head.head.issuer = None;
-                    advisory.head.head.published = None;
-                    advisory.head.head.modified = None;
-                    advisory.head.head.title = None;
-                    advisory.head.scores = vec![];
-                })
-            })
+        // Slim the response by removing verbose fields.
+        // API v3 structure: { "purl": { "details": [ { vuln fields..., "purl_statuses": [ { "advisory": {...}, "scores": [...] } ] } ] } }
+        if let Value::Object(purls) = &mut response_json {
+            for (_purl, purl_data) in purls.iter_mut() {
+                if let Some(Value::Array(details)) = purl_data.get_mut("details") {
+                    for vuln in details.iter_mut() {
+                        if let Value::Object(v) = vuln {
+                            v.remove("description");
+                            v.remove("reserved");
+                            v.remove("modified");
+                            if let Some(Value::Array(statuses)) = v.get_mut("purl_statuses") {
+                                for status in statuses.iter_mut() {
+                                    if let Value::Object(s) = status {
+                                        if let Some(Value::Object(adv)) = s.get_mut("advisory") {
+                                            adv.remove("document_id");
+                                            adv.remove("issuer");
+                                            adv.remove("published");
+                                            adv.remove("modified");
+                                            adv.remove("title");
+                                        }
+                                        s.remove("scores");
+                                        if let Some(Value::Object(nested_vuln)) =
+                                            s.get_mut("vulnerability")
+                                        {
+                                            nested_vuln.remove("description");
+                                            nested_vuln.remove("reserved");
+                                            nested_vuln.remove("modified");
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         Ok(CallToolResult::success(vec![ContentBlock::json(
-            vulnerability_details,
+            response_json,
         )?]))
-
-        // (trivial and basic) example of "DTO" with each PURL associated with just the array of the
-        // CVE IDs affecting it
-        // let mut response = HashMap::new();
-        // for (purl, vulnerabilities) in vulnerability_details.iter() {
-        //     // response.insert(purl.as_str(), vulnerabilities[0].head.identifier.clone());
-        //     let mut cves: HashSet<String> = HashSet::new();
-        //     for vulnerability in vulnerabilities {
-        //         cves.insert(vulnerability.head.identifier.clone());
-        //     }
-        //     response.insert(purl.as_str(), cves);
-        // }
-        // Ok(CallToolResult::success(vec![ContentBlock::json(response)?]))
     }
 
     #[tool(description = "Get the details of a vulnerability from a trustify instance by CVE ID")]
@@ -327,7 +387,8 @@ impl Trustify {
     ) -> Result<CallToolResult, ErrorData> {
         let url = format!(
             "{}/api/v3/advisory/{}",
-            self.api_base_url, params.advisory_uri
+            self.api_base_url,
+            urlencoding::encode(&params.advisory_uri)
         );
         self.get(url).await
     }

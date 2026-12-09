@@ -5,7 +5,24 @@ use std::thread::sleep;
 use std::time::Duration;
 use std::{env, process::Command};
 use test_log::test;
-use trustify_test_context::subset::ContainsSubset;
+
+trait ContainsSubset {
+    fn contains_subset(&self, value: Value) -> bool;
+}
+
+impl ContainsSubset for Value {
+    fn contains_subset(&self, subset: Value) -> bool {
+        match (self, &subset) {
+            (Value::Object(src), Value::Object(tgt)) => tgt
+                .iter()
+                .all(|(k, v)| src.get(k).is_some_and(|x| x.contains_subset(v.clone()))),
+            (Value::Array(src), Value::Array(subset)) => subset
+                .iter()
+                .all(|v| src.iter().any(|x| x.contains_subset(v.clone()))),
+            _ => subset == *self,
+        }
+    }
+}
 
 const DEFAULT_READINESS_MAX_ATTEMPTS: u32 = 10;
 const DEFAULT_READINESS_INTERVAL_MS: u64 = 200;
@@ -35,7 +52,7 @@ const EXPECTED_TOOLS_LIST_RESPONSE: &str = r#"{
         "type": "object",
         "properties": {
           "advisory_uri": {
-            "description": "Advisory URI",
+            "description": "Advisory URI in UUID format, e.g. urn:uuid:31836c6c-35fa-4341-afa2-3df4b84b4787. The UUID can be found in the advisory list response.",
             "type": "string"
           }
         },
@@ -166,6 +183,18 @@ const EXPECTED_TOOLS_LIST_RESPONSE: &str = r#"{
           "sbom_uri": {
             "description": "Sbom URI",
             "type": "string"
+          },
+          "query": {
+            "description": "Search query for packages within the SBOM",
+            "type": "string",
+            "default": ""
+          },
+          "limit": {
+            "description": "Maximum number of packages to return, default 100",
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0,
+            "default": 100
           }
         },
         "required": [

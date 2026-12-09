@@ -16,12 +16,18 @@ pub struct SbomUriRequest {
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct SbomListPackagesRequest {
-    // #[schemars(description = "Sbom URI")]
-    // sbom_uri: String,
+    #[schemars(description = "Sbom URI")]
+    pub(crate) sbom_uri: String,
+    #[serde(default)]
     #[schemars(description = "Search query for packages within the SBOM")]
     pub(crate) query: String,
-    #[schemars(description = "Maximum number of packages to return")]
+    #[serde(default = "default_package_limit")]
+    #[schemars(description = "Maximum number of packages to return, default 100")]
     pub(crate) limit: usize,
+}
+
+fn default_package_limit() -> usize {
+    100
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
@@ -111,7 +117,9 @@ pub struct AdvisoryListRequest {
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct AdvisoryUriRequest {
-    #[schemars(description = "Advisory URI")]
+    #[schemars(
+        description = "Advisory URI in UUID format, e.g. urn:uuid:31836c6c-35fa-4341-afa2-3df4b84b4787. The UUID can be found in the advisory list response."
+    )]
     pub(crate) advisory_uri: String,
 }
 
