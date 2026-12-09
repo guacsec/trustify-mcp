@@ -48,6 +48,8 @@ An [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server for i
 
 ### Environment Variables
 
+To run the MCP server, both stdio and SSE, some env variables must be provided in order to interact with a Trustify instance:
+
 | Variable | Required | Description |
 |---|---|---|
 | `API_URL` | Yes | Base URL of the Trustify instance |
@@ -55,6 +57,8 @@ An [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server for i
 | `OPENID_CLIENT_ID` | Yes | OIDC client ID |
 | `OPENID_CLIENT_SECRET` | Yes | OIDC client secret |
 | `AUTH_DISABLED` | No | Set to `true` to disable authentication on the MCP server's HTTP/SSE endpoints (does not affect outbound API authentication) |
+
+For development purposes, the authentication to the MCP server (not to the remote Trustify APIs) can be disabled running the MCP server with the environment variable `AUTH_DISABLED=true`.
 
 ### Stdio
 
